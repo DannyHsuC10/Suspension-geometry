@@ -9,8 +9,8 @@ from tkinter import ttk, filedialog, messagebox, simpledialog
 
 from .widgets import ModelNotes, ScrollFrame, input_range_label
 from .project import (FIELDS, DERIVED_AXLE_FIELDS, MOUNT_X_FIELDS, mount_x_settings, travel_limits,
-                      default_project, save_project, validate, validate_steering_settings)
-from .project_import import fill_import_project, read_import_project
+                      default_project, read_project, save_project, validate, validate_steering_settings)
+from .project_import import fill_import_project, is_geometry_project, prepare_import_project
 from .engine import Engine, Unreachable
 from .analysis import (RESULT_LABELS, LAP_CAMBER_PLOT, LAP_CAMBER_SERIES_BY_PAGE, PAGES, PLOTS, NOTES,
                        calculate_mapping, make_plot, static_point_rows, static_state)
@@ -19,7 +19,7 @@ from .model_notes import MODEL_NOTES
 from .lap_data import LAP_PAGES, calculate_lap_camber, calculate_lap_metrics, read_lap_data
 from .steering_page import SteeringPanel
 from .tire_page import TirePanel
-from .export import STEP_PAGES, point_rows, write_report, write_csv, write_step
+from .export import STEP_PAGES, point_rows, static_hardpoint_exchange, static_points_json, write_report, write_csv, write_step
 from . import hardpoints
 from .input_limits import FIELD_LIMITS, INPUT_STEPS, NAME_MAX_LENGTH, range_hint, round_design_input
 from .roll_center_search import SearchSettings
@@ -1106,7 +1106,7 @@ class App(tk.Tk):
         footer = ttk.Frame(self, padding=(12, 8))
         footer.pack(side="bottom", fill="x")
         self.export_buttons = {}
-        for kind, label in (("state", "姿態 CSV"), ("points", "硬點 CSV"), ("mapping", "範圍 CSV"),
+        for kind, label in (("state", "姿態 CSV"), ("points", "硬點 CSV"), ("points-json", "硬點 JSON"), ("mapping", "範圍 CSV"),
                             ("png", "PNG 圖片"), ("svg", "SVG 向量圖"), ("report", "HTML 報告 / PDF")):
             button = self.export_buttons[kind] = ttk.Button(footer, text=label, command=lambda k=kind: self.export(k))
             button.pack(side="left", padx=3)
@@ -1137,6 +1137,8 @@ class App(tk.Tk):
         panel.request()
 
     def export_allowed(self, panel, kind):
+        if kind == "points-json":
+            return panel.key == "static"
         if panel is self.steering_panel:
             return kind in panel.export_kinds
         return panel is not self.tire_panel or kind not in ("points", "report")
@@ -1217,7 +1219,7 @@ class App(tk.Tk):
         if not path:
             return False
         try:
-            save_project(path, self.project)
+            save_project(path, self.project, hardpoint_exchange=static_hardpoint_exchange(self.engine))
             self.path, self.dirty = Path(path), False
             self.project_label.configure(text=self.project["name"])
             self.status.set(f"專案已儲存：{path}")
@@ -1293,7 +1295,9 @@ class App(tk.Tk):
 
     def import_project(self, path):
         try:
-            project, missing = read_import_project(path)
+            source = read_project(path)
+            native = is_geometry_project(source)
+            project, missing = prepare_import_project(source)
             if missing:
                 dialog = ImportRepairDialog(self, project, missing)
                 self.wait_window(dialog)
@@ -1301,7 +1305,7 @@ class App(tk.Tk):
                     self.path = None  # Prompt for a save location for the repaired copy.
             else:
                 self.apply_project(project, False)
-                self.path = Path(path)
+                self.path = Path(path) if native else None
         except (OSError, ValueError, ArithmeticError) as exc:
             messagebox.showerror("無法開啟專案", str(exc), parent=self)
 
@@ -1315,7 +1319,7 @@ class App(tk.Tk):
         if kind == "mapping" and panel.key == "static":
             self.status.set("靜態全車請使用硬點 CSV；範圍掃描在 FV / SV / WE3D 頁。")
             return
-        if not getattr(panel, "ready_for_export", False):
+        if kind != "points-json" and not getattr(panel, "ready_for_export", False):
             if panel is self.tire_panel:
                 message = "請先計算有效的輪胎工況。"
             elif panel is self.steering_panel:
@@ -1336,9 +1340,11 @@ class App(tk.Tk):
             if dialog.options is None:
                 return
             self.step_options = dialog.options
-        extension = {"state": ".csv", "points": ".csv", "mapping": ".csv", "png": ".png",
+        extension = {"state": ".csv", "points": ".csv", "points-json": ".json", "mapping": ".csv", "png": ".png",
                      "svg": ".svg", "report": ".html", "step": ".step"}[kind]
         name = "lap_camber" if kind == "mapping" and panel.plot_key == LAP_CAMBER_PLOT[0] else kind
+        if kind == "points-json":
+            name = "points"
         path = filedialog.asksaveasfilename(parent=self, defaultextension=extension,
                     initialfile=f"suspension_{panel.key}_{name}{extension}", filetypes=[(extension, "*"+extension)])
         if not path:
@@ -1358,6 +1364,8 @@ class App(tk.Tk):
             elif kind in ("state", "points"):
                 rows = static_point_rows(self.engine) if panel.key == "static" else point_rows(panel.state) if kind == "points" else [panel.state["metrics"]]
                 write_csv(path, rows)
+            elif kind == "points-json":
+                Path(path).write_text(static_points_json(self.engine), encoding="utf-8")
             elif kind == "png":
                 panel.chart.png(path)
             elif kind == "svg":

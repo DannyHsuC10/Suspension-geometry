@@ -223,9 +223,72 @@ def _steering_fields(project, defaults):
                                    unit, baseline[axle][key])
 
 
+def _import_hardpoints(exchange, project):
+    if (not isinstance(exchange, dict) or exchange.get("format") != "SuspensionHardpoints"
+            or type(exchange.get("version")) is not int or exchange["version"] != 1
+            or not isinstance(exchange.get("points"), dict)):
+        raise ValueError("Use a SuspensionHardpoints v1 JSON file.")
+    aliases = {"UFI": "UCA_F", "URI": "UCA_R", "LFI": "LCA_F", "LRI": "LCA_R",
+               "WHEEL_CENTER": "WC", "TIE_ROD_IN": "RACK", "TIE_ROD_OUT": "TOE"}
+    corners = {corner: {} for corner in hardpoints.CORNERS}
+    centers = {}
+    for name, xyz in exchange["points"].items():
+        corner, _, point = name.upper().partition("_")
+        point = aliases.get(point, point)
+        if corner not in corners:
+            continue
+        if point in hardpoints.EDITOR_POINTS:
+            if point in corners[corner]:
+                raise ValueError(f"Duplicate hardpoint {corner}_{point}.")
+            corners[corner][point] = hardpoints._coordinate(xyz, name).tolist()
+        elif point == "WC":
+            if corner in centers:
+                raise ValueError(f"Duplicate wheel center {corner}.")
+            centers[corner] = hardpoints._coordinate(xyz, name).tolist()
+    hardpoints.validate_points(corners)
+    project["hardpoints"] = {"enabled": True, "corners": corners}
+    vehicle = project["vehicle"]
+    if centers.keys() == corners.keys():
+        for axle, prefix in (("front", "F"), ("rear", "R")):
+            vehicle[f"track_{axle}"] = centers[prefix + "L"][1] - centers[prefix + "R"][1]
+        wheelbase = (centers["FL"][0] + centers["FR"][0] - centers["RL"][0] - centers["RR"][0]) / 2
+        vehicle["cg_to_front"] *= wheelbase / vehicle["wheelbase"]
+        vehicle["wheelbase"] = wheelbase
+    tires = exchange.get("tires", {})
+    if isinstance(tires, dict):
+        for axle, corner in (("front", "FL"), ("rear", "RL")):
+            tire = tires.get(corner)
+            if isinstance(tire, dict) and "camber_deg" in tire:
+                project[axle]["static_camber_deg"] = tire["camber_deg"]
+        front = tires.get("FL")
+        if isinstance(front, dict):
+            for key, setting in (("radius_mm", "free_radius"), ("width_mm", "tire_width")):
+                if type(front.get(key)) in (int, float):
+                    vehicle[setting] = front[key] / 1000
+    return project
+
+
+def is_geometry_project(project):
+    return isinstance(project, dict) and {"vehicle", "front", "rear", "analysis"} <= project.keys()
+
+
 def read_import_project(path):
-    project = read_project(path)
+    return prepare_import_project(read_project(path))
+
+
+def prepare_import_project(project):
     defaults = default_project()
+    if isinstance(project, dict):
+        if is_geometry_project(project):
+            project.pop("hardpoint_exchange", None)
+        elif project.get("format") == "SuspensionHardpoints":
+            project = _import_hardpoints(project, copy.deepcopy(defaults))
+        elif "hardpoint_exchange" in project:
+            project = _import_hardpoints(project["hardpoint_exchange"], copy.deepcopy(defaults))
+        elif "points" in project and "format" not in project and project.get("mechanism") is None:
+            project = _import_hardpoints(
+                {"format": "SuspensionHardpoints", "version": 1, **project}, copy.deepcopy(defaults)
+            )
     if isinstance(project, dict) and project.get("application") == "VehicleInitialSizingLab-DynamicsExport":
         project = _sizing_project(project, defaults["schema_version"])
     version = project_version(project)

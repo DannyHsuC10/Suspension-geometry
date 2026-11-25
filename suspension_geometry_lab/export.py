@@ -1,4 +1,4 @@
-"""Export project results as CSV, HTML reports and STEP wireframes or solids."""
+"""Export project results as CSV, hardpoint JSON, HTML and STEP."""
 import csv
 import datetime
 import html
@@ -10,7 +10,9 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 from .analysis import RESULT_LABELS, NOTES, PAGES
-from .engine import to_contact_frame
+from .engine import Unreachable, to_contact_frame
+from .hardpoints import CORNERS
+from .project import steering_settings
 from .static.fv.wireframe_geometry import project_fv
 from .step_solids import write_cylinders
 from .wheel_alignment import installation_matrix
@@ -37,6 +39,54 @@ def point_rows(state):
             row.update(x_prime_m=float(local[0]), y_prime_m=float(local[1]))
         rows.append(row)
     return rows
+
+
+def static_hardpoint_exchange(engine):
+    """Collect the active static geometry in the shared hardpoint format."""
+    geometry = engine.scene.geometry
+    points, tires = {}, {}
+
+    def add(corner, name, point):
+        # The importer requires three finite coordinates for each named point.
+        if point is not None and np.isfinite(point).all():
+            points[f"{corner}_{name}"] = [float(value) for value in point]
+
+    for corner in CORNERS:
+        kingpin = geometry["kingpins"][corner]
+        for name in ("ground", "UBJ", "LBJ", "axis_top"):
+            add(corner, name, kingpin.get(name))
+        wheel = geometry["wheel_projection_geometry"][corner]
+        for source, name in (("center", "wheel_center"), ("contact", "contact"),
+                             ("construction_contact", "construction_contact")):
+            add(corner, name, wheel.get(source))
+        prefix = "rear_" if corner.startswith("R") else ""
+        for arm in ("upper", "lower"):
+            mounts = geometry[f"{prefix}{arm}_arm_mount_geometry"][corner]["mounts"]
+            for name, point in mounts.items():
+                add(corner, name, point)
+        tires[corner] = {"width_mm": float(engine.car.tire_width) * 1000,
+                         "radius_mm": float(engine.car.free_radius) * 1000,
+                         "toe_deg": None, "camber_deg": float(wheel["static_camber_deg"])}
+
+    for axle, settings in steering_settings(engine.project).items():
+        try:
+            _, pickups = engine.centered_steering_pickups(axle, settings)
+        except Unreachable:
+            # A missing outer joint leaves the whole pair undefined in this format.
+            continue
+        for side, (outer, inner) in pickups.items():
+            if np.isfinite((outer, inner)).all():
+                corner = axle[0].upper() + side
+                add(corner, "RACK", inner)
+                add(corner, "TOE", outer)
+
+    return {"format": "SuspensionHardpoints", "version": 1, "pushrod_mounts": {}, "tires": tires,
+            "deformable_members": [], "points": points}
+
+
+def static_points_json(engine):
+    data = {**static_hardpoint_exchange(engine), "motion": {}}
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
 
 
 def _step_polylines(engine, page, state, show_construction):

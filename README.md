@@ -447,6 +447,8 @@ WE 區分兩個點：`material_*` 是零轉角接地材料點隨輪胎剛體轉�
 
 本地版在「靜態全車」選「硬點 CSV」，網頁版在「Static Full Car」選「Hardpoints CSV」。拉桿點名由輪位 `FL`、`FR`、`RL` 或 `RR` 加上 `_RACK`（內端）或 `_TOE`（外端）組成，例如 `FL_RACK`、`FL_TOE`。欄位為 `name,x_m,y_m,z_m`。
 
+同一頁的「硬點 JSON」（Hardpoints JSON）會輸出 `suspension_static_points.json`，可用於 Suspension Geometry、Suspension Kinematics、Suspension Statics 與 Multibody Dynamics 的 JSON 匯入。內容包含四輪 A 臂、齒條置中的拉桿端點、輪心、接地與主銷參考點，以及胎寬、未受載半徑和靜態 Camber。XYZ 座標使用 m，輪胎尺寸使用 mm。缺少完整座標的點位會省略；未設定的 Toe、推桿、變形元件和運動條件會留空。標題列的 **Download JSON** 同時附上共用硬點資料與完整 Geometry 專案設定。
+
 在前 FV、後 FV、SV 側視或靜態全車頁，按底部「STEP 匯出」存成 `.step`。檔案使用 AP214 格式，單位為 **mm**，適合匯入 CAD 作為建模參考。座標固定於車身，X 向前、Y 向左、Z 向上。前、後 FV 分別位於各軸 X 平面，SV 位於 Y=0。FV／SV 使用目前滑桿姿態；線框模式依「顯示 IC / 力線參考」決定是否納入參考線，實體模式僅輸出實際桿件與勾選的輪胎。
 
 靜態全車輸出已套用設計的 3D 連桿中心線。參數模式採用計算出的 A 臂接點（包含手動指定的 X），硬點模式採用專案的 XYZ。已套用的 TV 拉桿在線框 STEP 中以 `POLYLINE` 表示，其 XYZ 端點與靜態圖相同。四輪連桿可匯入同一份 CAD 檔案，旋轉視角或開關 FV／SV 顯示平面時，STEP 座標保持一致。

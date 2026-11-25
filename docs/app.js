@@ -1,13 +1,13 @@
 import {LabChart} from "./chart.js?v=compact-chart-20261119";
 import {setupGeometryNotes} from "./geometry-notes.js?v=tie-rod-hardpoints-20261119";
-import {downloadFile, setupProjectSettings} from "./settings.js?v=tie-rod-hardpoints-20261119";
+import {downloadFile, setupProjectSettings} from "./settings.js?v=hardpoint-exchange";
 
 const $ = id => document.getElementById(id);
 const chart = new LabChart($("chart"), $("chart-legend"), $("chart-help"));
 const showGeometryNotes = setupGeometryNotes($("geometry-notes"), $("geometry-note-title"), $("geometry-note-content"));
 const titles = {front: "Front FV", rear: "Rear FV", sv: "Side View (SV)", we: "Wheel End (WE3D)", static: "Static Full Car"};
 titles.tv = "Top View (TV)";
-const formats = {state: "Pose CSV", points: "Hardpoints CSV", mapping: "Sweep CSV", svg: "SVG chart",
+const formats = {state: "Pose CSV", points: "Hardpoints CSV", "points-json": "Hardpoints JSON", mapping: "Sweep CSV", svg: "SVG chart",
   png: "PNG chart", report: "HTML report / Print to PDF", step: "STEP (AP214)"};
 const specialMetrics = {
   rc_y_prime_mm: "Roll center height y′ (mm)", rc_x_prime_mm: "Roll center lateral position x′ (mm)",
@@ -336,6 +336,7 @@ function renderViewOptions() {
     ["svg", formats.svg], ["png", formats.png], ["report", formats.report], ["step", formats.step]]
     .filter(([key]) => page === "tv" ? !["points", "step"].includes(key) :
       page === "static" ? !["state", "mapping"].includes(key) : page !== "we" || key !== "step");
+  if (page === "static") entries.splice(1, 0, ["points-json", formats["points-json"]]);
   const lastFormat = $("export-select").value;
   $("export-select").replaceChildren(...entries.map(([key, label]) => option(key, label)));
   if (entries.some(([key]) => key === lastFormat)) $("export-select").value = lastFormat;
@@ -488,7 +489,8 @@ function renderResult(result, args, current) {
 }
 
 function refreshExport() {
-  $("export-button").disabled = exporting || !latest || completed !== requested;
+  const needsPlot = $("export-select").value !== "points-json";
+  $("export-button").disabled = exporting || completed !== requested || (needsPlot && !latest);
 }
 
 function scheduleUpdate() {
@@ -532,14 +534,15 @@ async function update() {
 }
 
 async function exportData(kind, stepOptions) {
-  if (!latest || completed !== requested || exporting) return;
+  if (completed !== requested || exporting || (kind !== "points-json" && !latest)) return;
   if (["svg", "png", "report"].includes(kind) && !chart.svg) {
     showStatus("Choose a chart with valid data before exporting.", true);
     return;
   }
   const args = payload();
-  const name = "suspension_" + page + "_" + (kind === "mapping" && args.plot === camberPlot.key ? "lap_camber" : kind);
-  const snapshot = {svg: kind === "report" ? chart.svg : undefined, coverage: latest.coverage};
+  const suffix = kind === "points-json" ? "points" : kind;
+  const name = "suspension_" + page + "_" + (kind === "mapping" && args.plot === camberPlot.key ? "lap_camber" : suffix);
+  const snapshot = {svg: kind === "report" ? chart.svg : undefined, coverage: latest?.coverage};
   exporting = true;
   refreshExport();
   showStatus("Preparing " + formats[kind] + "…");
@@ -803,6 +806,7 @@ function bind() {
       scheduleUpdate();
     } catch (error) { showStatus(error.message, true); }
   });
+  $("export-select").addEventListener("change", refreshExport);
   $("export-button").addEventListener("click", () => {
     const kind = $("export-select").value;
     if (kind !== "step") { exportData(kind); return; }

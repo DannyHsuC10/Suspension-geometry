@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from suspension_geometry_lab import hardpoints
 from suspension_geometry_lab.analysis import calculate_mapping, static_point_rows
 from suspension_geometry_lab.engine import Engine
-from suspension_geometry_lab.export import STEP_PAGES, point_rows, write_step
+from suspension_geometry_lab.export import STEP_PAGES, point_rows, static_hardpoint_exchange, static_points_json, write_step
 from suspension_geometry_lab.input_limits import FIELD_LIMITS, INPUT_STEPS, round_design_input
 from suspension_geometry_lab.project import DERIVED_AXLE_FIELDS, FIELDS, default_project, mount_x_settings
 from suspension_geometry_lab.project_import import MissingField, fill_import_project, read_import_project
@@ -449,6 +449,10 @@ def export_data(payload, engine, state, mapping):
     page, kind = payload["page"], payload["kind"]
     if engine is None:
         engine = Engine(payload["project"])
+    if kind == "points-json":
+        if page != "static":
+            raise ValueError("Hardpoints JSON is available in Static Full Car.")
+        return {"content": static_points_json(engine), "mime": "application/json", "extension": "json"}
     if kind == "mapping":
         if page == "static":
             raise ValueError("Static Vehicle provides a Hardpoints CSV. Use an analysis view for a sweep CSV.")
@@ -492,6 +496,9 @@ def handle(action, payload, *, engine=None, state=None, mapping=None):
                 candidate, regenerate=payload["mode"] == "parameter")}
         if action == "project-import":
             return import_project(payload["text"])
+        if action == "project-download":
+            candidate = validated_engine(payload["project"])
+            return {**candidate.project, "hardpoint_exchange": static_hardpoint_exchange(candidate)}
         if action == "project-repair":
             return repair_project(payload)
         if action == "export-data":

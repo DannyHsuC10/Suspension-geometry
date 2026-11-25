@@ -595,6 +595,8 @@ def handle(action, payload):
         return install_project(payload["project"])
     if _engine is None:
         raise ValueError("Initialize the geometry engine first.")
+    if action == "export-data" and payload.get("kind") == "points-json":
+        return lab_formats.handle(action, payload, engine=_engine)
     if payload.get("page") == "tv":
         result = _tv.result(payload, _lap)
         if action in ("plot", "solve"):

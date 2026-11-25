@@ -547,12 +547,17 @@ export function setupProjectSettings({ request, getProject, onProject, showStatu
     }
   }
 
-  function downloadProject() {
+  async function downloadProject() {
     const project = getProject();
     if (!project) return;
-    const name = project.name.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^\.+|\.+$/g, '') || 'suspension_geometry';
-    downloadFile(`${JSON.stringify(project, null, 2)}\n`, `${name}.json`, 'application/json;charset=utf-8');
-    showStatus('Project JSON downloaded.');
+    try {
+      const data = await request('project-download', { project });
+      const name = project.name.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^\.+|\.+$/g, '') || 'suspension_geometry';
+      downloadFile(`${JSON.stringify(data, null, 2)}\n`, `${name}.json`, 'application/json;charset=utf-8');
+      showStatus('Project JSON downloaded.');
+    } catch (error) {
+      showStatus(error.message || String(error), true);
+    }
   }
 
   return { openSettings, importProject, downloadProject };

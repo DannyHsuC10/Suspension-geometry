@@ -7,11 +7,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs"))
 import lab_worker as worker
 from suspension_geometry_lab import hardpoints
+from suspension_geometry_lab.engine import Unreachable
 from suspension_geometry_lab.project import default_project, steering_settings
 from suspension_geometry_lab.steering import solve_steering
 from suspension_geometry_lab.tv_analysis import steering_camber_metrics
@@ -85,6 +87,54 @@ class BrowserTVTests(unittest.TestCase):
                 row = rows[f"{corner}_{key}"]
                 self.assertEqual([float(row[f"{axis}_m"]) for axis in "xyz"],
                                  corners[corner].get(key, metadata["points"][corner][key]))
+
+    def test_static_hardpoint_json_exports_both_geometry_modes_and_keeps_missing_values_empty(self):
+        self.project["front"]["static_camber_deg"] = -2.
+        worker.install_project(self.project)
+
+        def download():
+            result = self.call("export-data", page="static", kind="points-json")
+            self.assertEqual((result["extension"], result["mime"]), ("json", "application/json"))
+            return json.loads(result["content"])
+
+        generated = download()
+        self.assertEqual(generated["format"], "SuspensionHardpoints")
+        self.assertEqual(generated["version"], 1)
+        restored = self.call("project-import", text=json.dumps(generated))
+        self.assertEqual(restored["missing"], [])
+        self.assertEqual(restored["project"]["hardpoints"]["corners"]["FL"]["UCA_F"], generated["points"]["FL_UFI"])
+        native = self.call("project-download", project=self.project)
+        self.assertEqual(native["hardpoint_exchange"]["points"], generated["points"])
+        reopened = self.call("project-import", text=json.dumps(native))
+        self.assertEqual(reopened["project"], self.project)
+        self.assertEqual(len(generated["points"]), 52)
+        self.assertEqual(generated["tires"]["FL"], {
+            "width_mm": 190.5, "radius_mm": 205.74, "toe_deg": None, "camber_deg": -2.,
+        })
+        self.assertEqual(generated["motion"], {})
+        self.assertEqual(generated["pushrod_mounts"], {})
+        self.assertEqual(generated["deformable_members"], [])
+
+        corners = hardpoints.editor_points(worker._engine)
+        hardpoints.set_point(corners, "FL", "UCA_F", [.24, .26, .21])
+        hardpoints.set_point(corners, "FL", "RACK", [-.14, .27, .18])
+        self.project["hardpoints"] = {"enabled": True, "corners": corners}
+        worker.install_project(self.project)
+        direct = download()["points"]
+        self.assertEqual(direct.keys(), generated["points"].keys())
+        self.assertEqual(direct["FL_UFI"], corners["FL"]["UCA_F"])
+        self.assertEqual(direct["FL_RACK"], corners["FL"]["RACK"])
+        self.assertNotEqual(direct["FL_contact"], direct["FL_construction_contact"])
+        self.assertEqual(direct["RL_contact"], direct["RL_construction_contact"])
+
+        _, front_pair = worker._engine.centered_steering_pickups("front", self.project["steering"]["front"])
+        with patch.object(worker._engine, "centered_steering_pickups",
+                          side_effect=[(None, front_pair), Unreachable()]):
+            available = download()["points"]
+        self.assertEqual(available["FL_RACK"], direct["FL_RACK"])
+        self.assertNotIn("RL_RACK", available)
+        self.assertNotIn("RL_TOE", available)
+        self.assertEqual(available["RL_UBJ"], direct["RL_UBJ"])
 
     def test_lap_operating_points_and_csv_report(self):
         csv_text = (ROOT / "projects" / "lap_result.csv").read_text(encoding="utf-8-sig")

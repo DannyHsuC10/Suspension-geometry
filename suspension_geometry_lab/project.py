@@ -402,11 +402,16 @@ def read_project(path):
 
 
 def load_project(path):
-    return validate(read_project(path))
+    project = read_project(path)
+    if isinstance(project, dict):
+        project.pop("hardpoint_exchange", None)
+    return validate(project)
 
 
-def save_project(path, project):
+def save_project(path, project, *, hardpoint_exchange=None):
     project = validate(project)
+    if hardpoint_exchange is not None:
+        project = {**project, "hardpoint_exchange": hardpoint_exchange}
     path = Path(path)
     temporary = path.with_name(path.name + ".tmp")
     try:
