@@ -50,7 +50,7 @@ FV、SV 的其他元素均保留，另在 FL、FR、RL、RR 四個輪位合成 3
 
 `fv/kingpin_geometry.py` 的 `build_kingpin_geometry(...)` 回傳四個輪位的 `UBJ`、`LBJ`、主銷地面交點 `ground`、軸線頂端 `axis_top` 與對應 FV／SV 投影座標。建立圖形後，可由 `figure.kingpins` 取得這些靜態座標。
 
-四個輪位的上、下 A 臂各有一個三角參考面，共八面。每面的三個頂點為同輪位的 FV 瞬心、同軸的 SV 瞬心，以及主銷上的接點；上臂使用 `UBJ`，下臂使用 `LBJ`，依前、後軸統一配色，並以標記形狀、線型與文字辨識上、下臂。SV 瞬心沿用中央 `Y = 0` 平面的真實座標。這些面是指定三點構成的靜態幾何參考面；八面的座標可由 `figure.arm_planes` 取得，透明度由 `AnalysisSettings.arm_plane_alpha` 設定。
+四個輪位的上、下 A 臂各有一個三角參考面，共八面。每面的三個頂點為同輪位的 FV 瞬心、平移到同輪位輪心 Y 的 SV 瞬心，以及主銷上的球接點。左輪的 SV 瞬心取正半輪距，右輪取負半輪距，X、Z 沿用側視求解結果。上臂使用 `UBJ`，下臂使用 `LBJ`，依前、後軸統一配色，並以標記形狀、線型與文字辨識上、下臂。八面的座標可由 `figure.arm_planes` 取得，透明度由 `AnalysisSettings.arm_plane_alpha` 設定。
 
 `fv/sus_fv_v5.py` 的圖窗左上方提供 `View options` 勾選欄位，可即時開啟或關閉顯示，不必修改程式或重新執行。`Filled planes` 統一控制八個 A 臂、前 FV、後 FV 與中央 SV 的透明填面，共十一個面；`Front FV`、`Rear FV`、`SV` 分別控制前輪、後輪與中央投影視圖。切換時保留目前的旋轉角度、縮放及幾何座標，圖例也會同步更新。
 

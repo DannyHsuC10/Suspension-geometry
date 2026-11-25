@@ -9,8 +9,8 @@ def build_arm_plane_geometry(front_plane, rear_plane, side_view_plane, kingpins)
     Keys are ``FL_upper``, ``FL_lower`` through ``RR_lower``.  Each entry
     contains the three exact named vertices and a ``vertices`` array ordered
     as ``[FV_IC, SV_IC, kingpin_joint]``.  Upper arms use ``UBJ`` and lower
-    arms use ``LBJ``.  The SV instant center remains on the original central
-    ``Y=0`` plane; no vertex is moved or clipped to the displayed vehicle.
+    arms use ``LBJ``. The SV instant center is translated laterally from the
+    central sketch to each wheel center's Y, preserving its projected X and Z.
 
     ``normal`` is the unit triangle normal, and ``area`` is in square metres.
     This construction does not change the source FV, SV or kingpin data.
@@ -20,8 +20,8 @@ def build_arm_plane_geometry(front_plane, rear_plane, side_view_plane, kingpins)
         ("F", "Front", front_plane, side_view_plane.front),
         ("R", "Rear", rear_plane, side_view_plane.rear),
     ):
-        SV_IC = np.asarray(side_view_plane.project(sv_side.initial_ic), dtype=float)
-        if SV_IC.shape != (3,) or not np.isfinite(SV_IC).all():
+        projected_sv_ic = np.asarray(side_view_plane.project(sv_side.initial_ic), dtype=float)
+        if projected_sv_ic.shape != (3,) or not np.isfinite(projected_sv_ic).all():
             raise ValueError(f"{axle_name}: the SV instant center must have three finite coordinates.")
 
         for suffix, side_name, fv_side in (
@@ -29,6 +29,9 @@ def build_arm_plane_geometry(front_plane, rear_plane, side_view_plane, kingpins)
             ("R", "Right", plane.right_sus),
         ):
             corner = prefix + suffix
+            # FV horizontal coordinates point right, while vehicle Y points left.
+            SV_IC = projected_sv_ic.copy()
+            SV_IC[1] = -fv_side.wheel_center.x
             fv_point = np.asarray(fv_side.IC.pos, dtype=float)
             if fv_point.shape != (2,) or not np.isfinite(fv_point).all():
                 raise ValueError(f"{corner}: the FV instant center must have two finite coordinates.")

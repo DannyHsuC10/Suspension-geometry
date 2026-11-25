@@ -12,6 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 
+from suspension_geometry_lab.static.car import Car
 from suspension_geometry_lab.static.fv.tk_wireframe import WireframeViewer, project_points
 from suspension_geometry_lab.static.fv.wireframe_geometry import build_wireframe_scene
 
@@ -47,6 +48,31 @@ assert all(len(line.points) >= 2 for line in scene.lines)
         for plane in scene.geometry["arm_planes"].values():
             self.assertTrue(np.all(plane["vertices"] >= scene.bounds[:, 0] - 1e-12))
             self.assertTrue(np.all(plane["vertices"] <= scene.bounds[:, 1] + 1e-12))
+
+    def test_static_arm_planes_use_each_wheel_centers_side_view_ic(self):
+        car = Car()
+        car.tf, car.tr = 1.32, 1.18
+        geometry = build_wireframe_scene(car).geometry
+        side_view = geometry["side_view"]
+        for axle, prefix, track in (("front", "F", car.tf), ("rear", "R", car.tr)):
+            sketch = getattr(side_view, axle)
+            sv_x, _, sv_z = side_view.project(sketch.initial_ic)
+            for suffix, wheel_y in (("L", track / 2), ("R", -track / 2)):
+                corner = prefix + suffix
+                for arm, joint in (("upper", "UBJ"), ("lower", "LBJ")):
+                    with self.subTest(corner=corner, arm=arm):
+                        plane = geometry["arm_planes"][f"{corner}_{arm}"]
+                        np.testing.assert_allclose(plane["vertices"], [
+                            plane["FV_IC"], [sv_x, wheel_y, sv_z],
+                            geometry["kingpins"][corner][joint],
+                        ], rtol=0, atol=1e-12)
+                        mount_group = f"{'rear_' if axle == 'rear' else ''}{arm}_arm_mount_geometry"
+                        mounts = geometry[mount_group][corner]["mounts"]
+                        self.assertEqual(len(mounts), 2)
+                        for point in mounts.values():
+                            self.assertAlmostEqual(
+                                np.dot(point - plane["FV_IC"], plane["normal"]), 0., places=12,
+                            )
 
     def test_projection_keeps_metric_scale_and_expected_front_axes(self):
         points = np.eye(3)
