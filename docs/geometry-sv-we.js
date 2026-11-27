@@ -164,8 +164,8 @@ export const wheelEnd = String.raw`
     <p>For a force vector \((F_X,F_Y,F_Z)\) in newtons, the steering torque in newton-meters is \(F_Xm_X+F_Ym_Y+F_Zm_Z\) using moment arms in meters. The app displays radii, coordinates and moment arms in millimeters, and angles in degrees.</p>
   </li>
   <li>
-    <h4>Use the caster sweep to isolate the axis-angle change</h4>
-    <p>The steering slider sweeps from negative to positive Steering sweep. The caster surface also uses Minimum design caster and Maximum design caster. To test an angle \(\chi_{\mathrm{test}}\), the solver keeps \(G\) and \(C_0\) at their design locations. It replaces the longitudinal component of \(D=U-B\) with \(-\sigma_a D_Z\tan\chi_{\mathrm{test}}\), then normalizes \(D\) again. Every surface sample uses that test axis and its own steering angle. Applying a new caster in the design inputs rebuilds the static ball-joint positions.</p>
+    <h4>Set the steering sweep</h4>
+    <p>The steering slider sweeps from negative to positive Steering sweep around the static kingpin. Applying a new caster in the axle design settings rebuilds the static ball-joint positions.</p>
   </li>
 </ol>
 `;

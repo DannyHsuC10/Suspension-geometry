@@ -50,7 +50,6 @@ PLOT_LABELS = {
     },
     "we": {
         "motion": "3D wheel-end steering",
-        "caster_surface": "Wheel-axis tilt by steering and caster",
         "radius": "Contact and material radii",
         "xyz": "Contact coordinates vs. steering",
         "path": "3D contact-point path",
@@ -180,13 +179,13 @@ def view_fields(page):
         else:
             keys = list(FIELDS[axle])
         groups.append({"group": axle, "label": f"{axle.title()} axle design", "keys": keys})
-    groups.append({"group": "analysis", "label": "Sweep range", "keys": list(FIELDS["analysis"])})
+    groups.append({"group": "analysis", "label": "Sweep range", "keys": list(lab_formats.BROWSER_FIELDS["analysis"])})
     return groups
 
 
 def view_metadata():
     views = {page: {"label": PAGE_LABELS[page], "note": NOTES[page],
-                   "plots": [{"key": key, "label": PLOT_LABELS[page][key]} for key, _ in analysis.PLOTS[page]],
+                   "plots": [{"key": key, "label": label} for key, label in PLOT_LABELS[page].items()],
                    "fields": view_fields(page), "lap": page in (*LAP_PAGES, "we"),
                    "lapOverlay": page in LAP_PAGES,
                    "camberSeries": [{"key": key, "label": CAMBER_LABELS[key]}
@@ -342,7 +341,7 @@ def get_mapping(page, mode, axle, plot):
         return _lap_cache[key]
     key = (page, mode, axle if page == "we" else None)
     if key not in _mapping_cache:
-        _mapping_cache[key] = analysis.calculate_mapping(_engine, page, mode, axle)
+        _mapping_cache[key] = analysis.calculate_mapping(_engine, page, mode, axle, include_caster_surface=False)
     return _mapping_cache[key]
 
 

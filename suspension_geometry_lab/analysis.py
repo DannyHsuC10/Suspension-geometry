@@ -93,7 +93,7 @@ NOTES = {
 }
 
 
-def calculate_mapping(engine, page, mode="travel", axle="front", cancelled=lambda: False):
+def calculate_mapping(engine, page, mode="travel", axle="front", cancelled=lambda: False, *, include_caster_surface=True):
     a = engine.project["analysis"]
     n = int(a["samples"])
     fv_pose = mode == "pose" and page in ("front", "rear")
@@ -104,7 +104,7 @@ def calculate_mapping(engine, page, mode="travel", axle="front", cancelled=lambd
         travel[1+int(np.argmin(np.abs(travel[1:-1])))] = 0.
     if page == "we":
         xs = np.linspace(-a["steer_deg"], a["steer_deg"], n)
-        ys = np.linspace(a["caster_min_deg"], a["caster_max_deg"], n)
+        ys = np.linspace(a["caster_min_deg"], a["caster_max_deg"], n) if include_caster_surface else ()
         labels = ("Steering (deg)", "Design caster (deg)")
     elif mode == "pose":
         # FV scans the full left/right stroke square, then projects it into
@@ -148,6 +148,8 @@ def calculate_mapping(engine, page, mode="travel", axle="front", cancelled=lambd
             entry["axis_y"] = engine.car.bottom*1000-entry["axis_y"]
     sweep = []
     if page == "we":
+        if cancelled():
+            return None
         for x in xs:
             entry = {"sample_kind": "steering_sweep", "axis_x": float(x), "axis_y": engine.derived_parameters[axle]["caster_deg"],
                      "valid": True, "error": "", **engine.solve_we(float(x), axle)["metrics"]}
@@ -229,9 +231,10 @@ def with_current_position(spec, page, plot, state, mapping):
             spec["current_status"] = "目前位置超出懸吊行程範圍"
             return spec
     dimensions = 1 if page == "we" and plot != "caster_surface" else 2
+    sample_rows = [mapping["sweep"]] if dimensions == 1 else mapping["grid"]
     for axis in range(dimensions):
         key = ("axis_x", "axis_y")[axis]
-        samples = [entry[key] for row in mapping["grid"] for entry in row if finite([entry[key]])]
+        samples = [entry[key] for row in sample_rows for entry in row if finite([entry[key]])]
         if not samples:
             spec["current_status"] = "掃描範圍沒有有效座標"
             return spec

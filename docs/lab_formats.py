@@ -24,6 +24,11 @@ from suspension_geometry_lab.project_import import MissingField, fill_import_pro
 GROUP_NAMES = {"vehicle": "Vehicle and wheels", "front": "Front axle", "rear": "Rear axle", "analysis": "Sweep ranges"}
 PAGE_NAMES = {"front": "Front FV", "rear": "Rear FV", "sv": "Side View (SV)", "we": "Wheel End (WE3D)", "static": "Static Full Car"}
 PAGE_NAMES["tv"] = "Top View (TV)"
+DESKTOP_CASTER_FIELDS = ("caster_min_deg", "caster_max_deg")
+BROWSER_FIELDS = {
+    **FIELDS,
+    "analysis": {key: field for key, field in FIELDS["analysis"].items() if key not in DESKTOP_CASTER_FIELDS},
+}
 FIELD_LABELS = {
     "wheelbase": "Wheelbase", "cg_to_front": "CG to front axle", "track_front": "Front track",
     "track_rear": "Rear track", "cg_height": "CG height", "mass": "Total mass", "gravity": "Gravity",
@@ -40,7 +45,6 @@ FIELD_LABELS = {
     "anti_brake": "Brake-weighted anti ratio", "anti_drive": "Drive-weighted anti ratio",
     "anti_dive": "Anti-dive ratio", "anti_lift": "Anti-lift ratio", "anti_squat": "Anti-squat ratio",
     "bump_mm": "Bump travel", "droop_mm": "Droop travel", "steer_deg": "Steering sweep ±",
-    "caster_min_deg": "Minimum design caster", "caster_max_deg": "Maximum design caster",
     "samples": "Samples per axis", "travel_mm": "Symmetric travel", "roll_deg": "Legacy roll range",
     "pitch_deg": "Legacy pitch range", "name": "Project name", "enabled": "Use hardpoint geometry",
 }
@@ -70,7 +74,6 @@ EXTRA_HINTS = {
     "static_camber_deg": "Negative angles tilt the top of the wheel inboard.",
     "anti": "Positive toward the opposite axle.", "svsa": "Positive toward the opposite axle.",
     "bump_mm": "Bump and droop cannot both be zero.", "droop_mm": "Bump and droop cannot both be zero.",
-    "caster_min_deg": "Less than the maximum design caster.", "caster_max_deg": "Greater than the minimum design caster.",
 }
 UNIT_LABELS = {"0..1": "fraction", "1=100%": "fraction", "前/後": "ratio", "5..51": ""}
 REPORT_NOTES = {
@@ -186,7 +189,7 @@ def english_error(message):
     if match := re.fullmatch(r"(.+)：瞬心與 (.+) 重合或無有限力線。", message):
         return f"{match[1]}: the force line through {match[2]} and the instant center is undefined."
     if match := re.fullmatch(r"(\w+) · (.+) 允許範圍：.+", message):
-        fields = FIELDS.get(match[1], {})
+        fields = BROWSER_FIELDS.get(match[1], {})
         key = next((key for key, (label, _) in fields.items() if label == match[2]), None)
         if key:
             return f"{GROUP_NAMES[match[1]]} · {FIELD_LABELS[key]}: {field_hint(match[1], key)}"
@@ -241,7 +244,7 @@ def fields_metadata():
                  "openMinimum": FIELD_LIMITS[group][key].open_low, "openMaximum": FIELD_LIMITS[group][key].open_high,
                  "integer": FIELD_LIMITS[group][key].integer, "minimumMagnitude": FIELD_LIMITS[group][key].min_abs}
                 for key, (_, unit) in fields.items()]
-        for group, fields in FIELDS.items()
+        for group, fields in BROWSER_FIELDS.items()
     }
 
 
@@ -304,7 +307,7 @@ def editable_project(payload):
     candidate = copy.deepcopy(payload["project"])
     base = payload.get("base")
     if base:
-        for group, fields in FIELDS.items():
+        for group, fields in BROWSER_FIELDS.items():
             for key in fields:
                 value = candidate[group].get(key)
                 if type(value) in (int, float) and value != base[group].get(key):
@@ -329,6 +332,14 @@ def retained_value_label(field):
 
 
 def import_response(project, missing):
+    # Retain usable desktop sweep settings in shared project files.
+    settings = project["analysis"]
+    lower, upper = DESKTOP_CASTER_FIELDS
+    if (not all(FIELD_LIMITS["analysis"][key].accepts(settings.get(key)) for key in DESKTOP_CASTER_FIELDS)
+            or settings[lower] >= settings[upper]):
+        defaults = default_project()["analysis"]
+        settings.update({key: defaults[key] for key in DESKTOP_CASTER_FIELDS})
+    missing = [field for field in missing if field.path[0] != "analysis" or field.path[1] not in DESKTOP_CASTER_FIELDS]
     if not missing:
         return {**project_response(validated_engine(project)), "missing": []}
     fields = []
@@ -459,7 +470,8 @@ def export_data(payload, engine, state, mapping):
         if mapping is None:
             if payload.get("plot") == "lap_camber":
                 raise ValueError("Load lap data and calculate the camber distribution before exporting.")
-            mapping = calculate_mapping(engine, page, payload.get("mode", "travel"), payload.get("axle", "front"))
+            mapping = calculate_mapping(engine, page, payload.get("mode", "travel"), payload.get("axle", "front"),
+                                        include_caster_surface=False)
         return csv_download(mapping["rows"])
     if state is None and page != "static" and kind != "report":
         state = solve_pose(engine, payload)

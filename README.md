@@ -5,6 +5,8 @@
 [開啟 SuspensionGeometryLab](https://dannyhsuc10.github.io/Suspension-geometry/)。
 英文網頁版包含 Front FV、Rear FV、Side View、Top View（TV）、Wheel End 3D 與 Static Full Car，支援全車設定、A 臂與拉桿硬點編輯、專案 JSON、LapSim CSV、資料與圖表匯出，以及 FV／SV／靜態全車的 STEP 匯出。Pacejka 輪胎模型僅在桌面版提供。網頁使用同一套幾何求解器，匯入的專案與圈速資料會在瀏覽器內處理。
 
+網頁版 Wheel End 3D 的轉向圖表與掃描 CSV 使用目前設計 Caster。Steering × Caster 輪軸傾角曲面與 Caster 掃描上下限設於桌面版。
+
 要在本機預覽網頁版，在儲存庫根目錄執行以下指令，然後開啟 `http://localhost:8000/`。瀏覽器首次啟動會下載 Pyodide 與 NumPy。
 
 ```powershell

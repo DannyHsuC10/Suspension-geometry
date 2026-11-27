@@ -1,5 +1,5 @@
 import {LabChart} from "./chart.js?v=compact-chart-20261119";
-import {setupGeometryNotes} from "./geometry-notes.js?v=tie-rod-hardpoints-20261119";
+import {setupGeometryNotes} from "./geometry-notes.js?v=we-steering-sweep";
 import {downloadFile, setupProjectSettings} from "./settings.js?v=hardpoint-exchange";
 
 const $ = id => document.getElementById(id);
